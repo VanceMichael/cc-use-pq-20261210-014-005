@@ -152,3 +152,26 @@ export function reopenReceipt(file: Buffer) {
   }
   return {...verdict, participant:document.participant, receipt:digest(file).toString('hex')};
 }
+
+/** 只读取凭据内封存的原始来件（仍校验外层摘要与内部顺序），供返工增量重建基线。 */
+export function readReceiptSources(file: Buffer): Envelope[] {
+  if (file.length < MAGIC.length + HASH || file.length > MAX_RECEIPT) {
+    throw new RangeError('凭据字节数超出允许范围');
+  }
+  const content = file.subarray(0, -HASH);
+  if (!digest(content).equals(file.subarray(-HASH))) {
+    throw new RangeError('凭据整体摘要不匹配');
+  }
+  const r = new Reader(content);
+  if (!r.take(MAGIC.length).equals(MAGIC)) {
+    throw new RangeError('凭据类型不受支持');
+  }
+  const size = r.word();
+  if (size > MAX_METADATA) {
+    throw new RangeError('包内核验说明超出限制');
+  }
+  r.take(size);
+  const sources = readInputs(r);
+  r.end();
+  return sources;
+}

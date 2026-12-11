@@ -48,6 +48,22 @@ function digest(body: Buffer) {
   return createHash('sha256').update(body).digest();
 }
 
+export function encodePieceRow(piece: Piece): Buffer {
+  const row = Buffer.alloc(ROW);
+  row.writeUInt16LE(piece.id, 0);
+  row.writeInt16LE(piece.x, 2);
+  row.writeInt16LE(piece.y, 4);
+  row.writeUInt16LE(piece.width, 6);
+  row.writeUInt16LE(piece.height, 8);
+  row.writeUInt16LE(piece.under, 10);
+  // 字节 12..13 为保留格式标记，打包时必须为 0
+  return row;
+}
+
+export function pieceRowDigest(piece: Piece): string {
+  return createHash('sha256').update(encodePieceRow(piece)).digest('hex');
+}
+
 export function packSheet(sheet: Sheet): Buffer {
   integer(sheet.edition, '版号', 1, 65535);
   const index = ['A', 'B', 'C'].indexOf(sheet.layer);
@@ -60,13 +76,7 @@ export function packSheet(sheet: Sheet): Buffer {
   body.writeUInt16LE(sheet.pieces.length, 7);
   body.writeUInt16LE(ROW, 9);
   for (const [pos, piece] of sheet.pieces.entries()) {
-    const start = HEADER + pos * ROW;
-    body.writeUInt16LE(piece.id, start);
-    body.writeInt16LE(piece.x, start + 2);
-    body.writeInt16LE(piece.y, start + 4);
-    body.writeUInt16LE(piece.width, start + 6);
-    body.writeUInt16LE(piece.height, start + 8);
-    body.writeUInt16LE(piece.under, start + 10);
+    encodePieceRow(piece).copy(body, HEADER + pos * ROW);
   }
   return Buffer.concat([body, digest(body)]);
 }

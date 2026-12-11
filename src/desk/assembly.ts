@@ -8,7 +8,7 @@ export interface Board {
   required: Record<Layer, number[]>;
 }
 
-interface Placement extends Piece {
+export interface Placement extends Piece {
   layer: Layer;
   origin: string;
 }

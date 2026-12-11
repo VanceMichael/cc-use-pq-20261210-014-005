@@ -17,3 +17,15 @@
 `issue` 仅签发已完成的试贴凭据。`verify` 独立打开并复算。用 `area` 查验这些部件的原始覆盖，用 `surface` 查看试贴成品的实际最上层，用 `pick` 查位置下的部件。用 `compare` 或 `review-change` 对比新旧版。每版的实际来件与试贴都独立保留。
 
 独立复检时，记录核查的人、对应的试贴动作及层原件。用 `reinspect` 整理每件的独立复检结果。`send-show` 只放行已独立复检的展示材料，`receive-show` 可以按接收点打开交接件并核对结果。摘要校验用于发现来件变化。
+
+## 局部暂停、返工与跨展台交接
+
+独立复检发现某块底件不适合展出、而另有装饰沿 `under` 支撑链依赖它时，不再整套装撤下、也不关闭无关展区。`impactScope(plan, targets, rooms?)` 沿支撑反向边求依赖闭包：被扣留底件与其全部（含传递）依赖件构成暂停范围，其余部件与不相交展区保持原资格；`withRooms` 可再按展区矩形标出受影响房间。
+
+`suspend RECEIPT NOTES OUTPUT [META_JSON_OR_PATH]` 把当时的 KRC1 凭据、复检单全集、扣留依据和重算的影响闭包封成局部暂停决定凭据（`RSD1`，带 SHA-256 尾摘要）。元数据可给 `decisionId、date、issuedBy、origin、reason、targets、rooms`；省略时取复检报告中所有带扣留单的部件，编号与日期按内容/当天派生。`verify-decision DECISION`（别名 `read-decision`）仅凭该文件离线回读当时的决定、范围与依据，返工之后旧决定仍可复现且防篡改。
+
+返工更换的部件可以沿用旧编号（如仍是 `A/1`），但新层文件有新的字节摘要与部件行摘要，每次实际变化用唯一 `changeId`（同日期批次）命名。`send-rework DESCRIPTOR OUTPUT`（别名 `rework-send`）读取描述文件：`decision` 指向 RSD1；`changes` 列出每次变化（`changeId、date、layer、piece、serial、claimedEdition、file`，可选 `beforeFingerprint`）；`rounds` 列出返工轮次（`roundId、changeId、participant、actions` 与 `notes`，动作/单据可用内联或 `actionsFile/notesFile`）；`materials` 是同期收到的候选新资料清单（可包含大批与返工无关的展件）。生成的返工交接包（`RWH1`）只把触及暂停闭包的层原件打成范围增量箱（SKL1），并封存 RSD1 与返工轮次；导出时即复算状态，轮次必须有被换部件在新摘要上的已接受放置/复检锚点，复检单必须属于该轮次与变化，否则拒发。
+
+`receive-rework FILE [STATION]`（别名 `rework-receive`）在另一展台仅凭包内字节离线复算，返回每件的 `state`（`cleared` 沿用原合格结论 / `restored` 已在新实际变化上重新确认 / `pending` 仍须复检）、`eligible`、`pending` 以及每条合格依据所属的 `changeId/roundId/noteId`。例如“底件撤下、只恢复其中一件装饰”时，报告中该装饰为 `restored`，新底件与另一件未在新底件上重新确认的装饰仍为 `pending`，无关支撑链保持 `cleared`。指定 `STATION` 时还会核对接收点；任何分节或整体摘要被改动都会报错。
+
+`rework-delta DECISION MATERIALS_LIST OUTPUT` 单独生成随本次影响范围变化的新增资料箱：候选清单中只有承载闭包内部件的层文件会被选入，与返工无关的新增展件（无论多少批、多大）都不进箱，因此返工交接的传输体积不随这批展件增长。库接口对应 `src/desk/rework-scope.ts`（`impactScope/dependencyClosure/reworkTasks` 的范围与工单计算）、`src/desk/rework-state.ts`（`prepareChanges/evaluateReworkState` 的变化身份与状态复算）、`src/archive/rework-decision.ts`（`issueSuspensionDecision/openSuspensionDecision`）与 `src/archive/rework-handover.ts`（`selectScopeMaterials/buildReworkDelta/exportReworkHandover/openReworkHandover`）；`src/desk/rework.ts`、`src/archive/rework-copy.ts`、`src/archive/rework-show.ts` 是同名能力的别名门面。`npm run rework` 会编译并运行 `examples/rework-scenario.ts`，完整演示上述“学校复检扣留底件 → 局部暂停 → 同编号换底 → 只恢复一件装饰 → 另一展台离线接收 → 大批无关展件不增大交接”的流程；`tests/rework-handover.test.ts` 覆盖全部断言。
